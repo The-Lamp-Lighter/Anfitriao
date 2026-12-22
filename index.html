@@ -316,7 +316,8 @@ body{background:var(--bg)}header{border-bottom-color:#C5A059}
       <div class="row">
         <button class="btn" data-act="tplXlsx">⬇ Baixar modelo (.xlsx)</button>
         <button class="btn pri" data-act="pickFile">⬆ Importar planilha</button>
-        <button class="btn" data-act="exportXlsx">⬇ Exportar lista (.xlsx)</button>
+        <button class="btn pri" data-x="guestList">📄 Listagem de convidados</button>
+        <button class="btn" data-act="exportXlsx">⬇ Exportar planilha (.xlsx)</button>
       </div>
     </div>
 
@@ -432,7 +433,7 @@ body{background:var(--bg)}header{border-bottom-color:#C5A059}
   <section id="tab-evento" class="hidden">
     <div class="card guide"><h2>🌐 Site de confirmação</h2><p>Configure uma vez e os convidados confirmam a presença pela internet.</p><button class="btn pri big" data-x="guide">Passo a passo para configurar o site de confirmação</button></div>
     <div class="card"><h2>Valores e categorias</h2><div id="cfgBox"></div></div>
-    <div class="card"><h2>Relatórios</h2><div class="row"><button class="btn pri" data-x="conf">📋 Lista de conferência</button><button class="btn" data-x="fim">📊 Encerramento</button></div><div id="finBox"></div></div>
+    <div class="card"><h2>Relatórios</h2><div class="row"><button class="btn pri" data-x="guestList">📄 Listagem de convidados</button><button class="btn" data-x="conf">📋 Lista de conferência</button><button class="btn" data-x="fim">📊 Encerramento</button></div><div id="finBox"></div></div>
     <div class="card">
       <h2>Dados da festa</h2>
       <label>Nome da festa</label><input id="eName" placeholder="Ex.: Bodas de Ouro">
@@ -678,6 +679,8 @@ function eventDateTxt(){
   const dias=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
   return dias[d.getDay()]+', '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' às '+hm(d);
 }
+const collator=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+const byName=(a,b)=>collator.compare(a.name.trim(),b.name.trim())||a.name.localeCompare(b.name,'pt-BR');
 const digits=p=>String(p||'').replace(/\D/g,'');
 function fmtPhone(p){p=digits(p);if(p.length>11&&p.startsWith('55'))p=p.slice(2);if(p.length===11)return'('+p.slice(0,2)+') '+p.slice(2,7)+'-'+p.slice(7);if(p.length===10)return'('+p.slice(0,2)+') '+p.slice(2,6)+'-'+p.slice(6);return p}
 function intlPhone(p){p=digits(p);if(!p)return'';if(p.length>=12&&p.startsWith('55'))return'+'+p;if(p.length===10||p.length===11)return'+55'+p;return p}
@@ -1020,7 +1023,7 @@ function renderGuests(){
   const fn=FILTERS.find(f=>f[0]===filter)[2];
   let arr=S.guests.filter(g=>fn(g)&&matchQ(g,q));
   if(filter==='in')arr.sort((a,b)=>b.checkins[0].t-a.checkins[0].t);
-  else arr.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  else arr.sort(byName);
   const el=$('gList');
   if(!S.guests.length){el.innerHTML='<div class="empty">Nenhum convidado ainda.<br>Adicione acima ou importe uma planilha.</div>';return}
   if(!arr.length){el.innerHTML='<div class="empty">Ninguém aqui.</div>';return}
@@ -1030,7 +1033,7 @@ function renderGuests(){
 function renderManual(){
   const q=norm($('manQ').value),el=$('manList');
   if(q.length<2){el.innerHTML='';return}
-  const arr=S.guests.filter(g=>matchQ(g,q)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).slice(0,8);
+  const arr=S.guests.filter(g=>matchQ(g,q)).sort(byName).slice(0,8);
   if(!arr.length){el.innerHTML='<div class="empty" style="padding:10px">Ninguém com esse nome na lista.</div>';return}
   el.innerHTML=arr.map(g=>{
     const can=g.status!=='cancelado'&&!inside(g);
@@ -1100,9 +1103,11 @@ function parseSheet(buf){
   const {rows,hi}=best;
   let col={name:0,phone:1,email:2,conf:3,note:4};
   if(hi>=0){
-    col={name:-1,phone:-1,email:-1,conf:-1,note:-1,fx:-1};
+    col={name:-1,phone:-1,email:-1,conf:-1,note:-1,fx:-1,age:-1,code:-1};
     rows[hi].forEach((c,i)=>{const n=norm(c);
-      if(col.fx<0&&/(idade|categoria)/.test(n))col.fx=i;
+      if(col.fx<0&&/categoria/.test(n))col.fx=i;
+      else if(col.age<0&&/^idade/.test(n))col.age=i;
+      else if(col.code<0&&/^codigo/.test(n))col.code=i;
       else if(col.name<0&&/^nome/.test(n))col.name=i;
       else if(col.phone<0&&/(celular|telefone|whats|fone|contato)/.test(n))col.phone=i;
       else if(col.email<0&&/mail/.test(n))col.email=i;
@@ -1117,7 +1122,7 @@ function parseSheet(buf){
     const cv=col.conf>=0?String(r[col.conf]||''):'';
     let conf=confVal(cv);
     if(conf==null&&/nao/.test(norm(cv)))conf=false;else if(conf==null&&/confirm|sim/.test(norm(cv)))conf=true;
-    out.push({name,phone:col.phone>=0?digits(r[col.phone]):'',email:col.email>=0?cleanEmail(r[col.email]):'',conf,note:col.note>=0?String(r[col.note]||'').trim():'',fx:col.fx>=0?String(r[col.fx]||'').trim():''});
+    out.push({name,phone:col.phone>=0?digits(r[col.phone]):'',email:col.email>=0?cleanEmail(r[col.email]):'',conf,note:col.note>=0?String(r[col.note]||'').trim():'',fx:col.fx>=0?String(r[col.fx]||'').trim():'',age:col.age>=0?ageVal(r[col.age]):null,code:col.code>=0?String(r[col.code]||'').trim().toUpperCase():''});
   }
   return out;
 }
@@ -1125,12 +1130,12 @@ let pendingImport=null;
 function importPreview(list,source){
   if(!list.length){toast('Não achei nomes nesse arquivo');return}
   const seen=new Map();let dupIn=0;
-  for(const x of list){const k=norm(x.name);if(seen.has(k)){dupIn++;const o=seen.get(k);if(x.conf!=null)o.conf=x.conf;if(x.phone)o.phone=x.phone;if(x.email)o.email=x.email;if(x.note)o.note=x.note}else seen.set(k,{...x})}
+  for(const x of list){const k=norm(x.name);if(seen.has(k)){dupIn++;const o=seen.get(k);if(x.conf!=null)o.conf=x.conf;if(x.phone)o.phone=x.phone;if(x.email)o.email=x.email;if(x.note)o.note=x.note;if(x.age!=null)o.age=x.age;if(x.fx)o.fx=x.fx}else seen.set(k,{...x})}
   const uniq=[...seen.values()];
   const byName=new Map(S.guests.map(g=>[norm(g.name),g]));
   const fresh=uniq.filter(x=>!byName.has(norm(x.name)));
   const exist=uniq.filter(x=>byName.has(norm(x.name)));
-  const upd=exist.filter(x=>{const g=byName.get(norm(x.name));return(x.conf!=null&&g.confirmed!==x.conf&&!inside(g))||(x.phone&&x.phone!==g.phone)||(x.email&&x.email!==g.email)||(x.note&&x.note!==g.note)});
+  const upd=exist.filter(x=>{const g=byName.get(norm(x.name));return(x.conf!=null&&g.confirmed!==x.conf&&!inside(g))||(x.phone&&x.phone!==g.phone)||(x.email&&x.email!==g.email)||(x.note&&x.note!==g.note)||(x.age!=null&&x.age!==g.age)||(x.fx&&C().cat!=='none'&&fxFrom(x)!==(g[fxKey()]||''))});
   const badMail=uniq.filter(x=>x.email&&!okEmail(x.email)).length;
   const c=fresh.filter(x=>x.conf===true).length,p=fresh.filter(x=>x.conf===false).length,u=fresh.filter(x=>x.conf==null).length;
   pendingImport={fresh,upd,byName};
@@ -1146,8 +1151,8 @@ function importGo(){
   const P=pendingImport;if(!P)return;
   const def=$('impDef')?$('impDef').value==='1':false;
   const set=tokenSet();
-  for(const x of P.fresh){const g=makeGuest({...x,conf:x.conf==null?def:x.conf},set);setFx(g,fxParse(x.fx));S.guests.push(g)}
-  for(const x of P.upd){const g=P.byName.get(norm(x.name));if(x.conf!=null&&!inside(g))g.confirmed=x.conf;if(x.phone)g.phone=x.phone;if(x.email)g.email=x.email;if(x.note)g.note=x.note}
+  for(const x of P.fresh){const g=makeGuest({...x,conf:x.conf==null?def:x.conf},set);if(x.age!=null)g.age=x.age;setFx(g,fxFrom(x));if(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(x.code||'')&&!S.guests.some(o=>o.code===x.code))g.code=x.code;S.guests.push(g)}
+  for(const x of P.upd){const g=P.byName.get(norm(x.name));if(x.conf!=null&&!inside(g))g.confirmed=x.conf;if(x.phone)g.phone=x.phone;if(x.email)g.email=x.email;if(x.note)g.note=x.note;if(x.age!=null)g.age=x.age;if(x.fx||x.age!=null)setFx(g,fxFrom(x))}
   addLog('imp',null,'',P.fresh.length+' novos, '+P.upd.length+' atualizados');
   save();closeModal();pendingImport=null;
   filter='all';$('gq').value='';
@@ -1165,32 +1170,34 @@ async function readListFile(f){
 }
 /* planilhas */
 function sheetFrom(aoa,widths){const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=widths.map(w=>({wch:w}));return ws}
-function saveBook(wb,name){const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});download(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name)}
+function saveBook(wb,name){saveXlsx(wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}),widths:(wb.Sheets[n]['!cols']||[]).map(c=>c.wch)})),name)}
 function templateXlsx(){
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,sheetFrom([['Nome','Celular (com DDD)','E-mail','Confirmado (sim/não)','Observação']],[34,20,30,22,26]),'Convidados');
+  XLSX.utils.book_append_sheet(wb,sheetFrom([['Nome','Idade','Celular (com DDD)','E-mail','Confirmado (sim/não)','Observação']],[34,8,20,30,22,26]),'Convidados');
   XLSX.utils.book_append_sheet(wb,sheetFrom([
     ['Como preencher a lista de convidados'],[''],
     ['1. Use a aba "Convidados". Um convidado por linha, a partir da linha 2. Não apague a linha 1 (títulos).'],
-    ['2. Nome: nome completo da pessoa (obrigatório).'],
+    ['2. Nome: nome completo da pessoa (obrigatório). Idade: em anos; o app classifica a categoria sozinho.'],
     ['3. Celular: com DDD. Pode ser (31) 99999-8888 ou 31999998888.'],
     ['4. E-mail: opcional.'],
     ['5. Confirmado: escreva sim ou não. Se ficar em branco, o app pergunta na hora de importar.'],
     ['6. Observação: opcional (ex.: neta, padrinho).'],[''],
-    ['Exemplo:'],['Maria Aparecida Souza','(31) 99999-8888','maria@email.com','sim','madrinha'],['José Carlos Lima','31988887777','','não',''],[''],
+    ['Exemplo:'],['Maria Aparecida Souza','(31) 99999-8888','maria@email.com','sim','madrinha (64 anos)'],['José Carlos Lima','31988887777','','não',''],[''],
     ['Quando terminar, salve como .xlsx e use "Importar planilha" no app. Importar de novo não duplica ninguém: só atualiza os dados.']
   ],[90,20,26,12,14]),'Como preencher');
   saveBook(wb,'modelo-lista-convidados.xlsx');
 }
 function exportXlsx(){
-  const rows=[['Nome','Celular (com DDD)','E-mail','Confirmado (sim/não)','Observação','Código do convite','Situação','Link de confirmação','Idade / Categoria']];
-  for(const g of [...S.guests].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')))
-    rows.push([g.name,fmtPhone(g.phone),g.email,g.confirmed?'sim':'não',g.note,g.code,g.status==='cancelado'?'Cancelado':inside(g)?'Entrou '+dateTime(g.checkins[0].t):'Aguardando',published()&&g.status!=='cancelado'?confLink(g):'',C().cat==='none'?'':fxLabel(g)]);
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetFrom(rows,[34,18,30,20,24,14,22,70]),'Convidados');
-  saveBook(wb,THEME.prefix+'-lista-'+fileSafe(S.event.name)+'.xlsx');
+  openModal('<h3>Exportar planilha</h3><p class="mut">A planilha sai em paisagem, em ordem alfabética, com a aba Resumo (quantidade por categoria e total).</p>'+valuesCheck('expVal')+'<div class="acts"><button class="btn" data-act="closeModal">Cancelar</button><button class="btn pri" data-x="exportGo">Baixar .xlsx</button></div>');
+}
+function doExportXlsx(withValues){
+  const rows=[['Nome','Idade','Celular (com DDD)','E-mail','Confirmado (sim/não)','Observação','Código do convite','Situação','Link de confirmação','Categoria']];
+  for(const g of [...S.guests].sort(byName))
+    rows.push([g.name,g.age==null?'':g.age,fmtPhone(g.phone),g.email,g.confirmed?'sim':'não',g.note,g.code,g.status==='cancelado'?'Cancelado':inside(g)?'Entrou '+dateTime(g.checkins[0].t):'Aguardando',published()&&g.status!=='cancelado'?confLink(g):'',fxLabel(g)]);
+  saveXlsx([{name:'Convidados',rows,widths:[44,8,18,28,20,24,18,22,50,18]},summarySheet(withValues)],THEME.prefix+'-lista-'+fileSafe(S.event.name)+'.xlsx');
 }
 function reportXlsx(){
-  const G=[...S.guests].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  const G=[...S.guests].sort(byName);
   const rows=[['Nome','Celular','E-mail','Confirmação','Compareceu','Hora da entrada','Liberado sem QR Code','Liberado por (portaria)','Autorizado por','Convite cancelado','Cancelado em','Motivo do cancelamento','Cancelado por','Observação','Código do convite','Resposta registrada por','Data da resposta','Idade / Categoria','Pagamento','Valor (R$)']];
   for(const g of G){
     const c=g.checkins[0],x=g.cancel;
@@ -1468,7 +1475,7 @@ function makeZip(files){
 let zipping=false;
 async function zipAll(){
   if(zipping)return;
-  const list=S.guests.filter(g=>g.status!=='cancelado').sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  const list=S.guests.filter(g=>g.status!=='cancelado').sort(byName);
   if(!list.length){toast('Nenhum convite para baixar');return}
   zipping=true;
   try{
@@ -1488,13 +1495,13 @@ async function zipAll(){
 
 /* ============ impressão ============ */
 function doPrint(html){$('print').innerHTML=html;setTimeout(()=>{try{window.print()}catch(e){toast('Não deu para abrir a impressão aqui')}},80)}
-function sortedGuests(){return S.guests.filter(g=>g.status!=='cancelado').sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))}
+function sortedGuests(){return S.guests.filter(g=>g.status!=='cancelado').sort(byName)}
 function printList(){
   const rows=sortedGuests().map((g,i)=>'<tr><td style="width:7mm;font-size:14px">☐</td><td>'+(i+1)+'</td><td><b>'+esc(g.name)+'</b>'+(g.note?'<br><small>'+esc(g.note)+'</small>':'')+'</td><td>'+(g.confirmed?'Sim':'<b>NÃO</b>')+'</td><td style="font-family:monospace">'+g.code+'</td><td>'+(inside(g)?'Entrou '+hm(g.checkins[0].t):'')+'</td><td>'+qrSvg(payload(g),1)+'</td></tr>').join('');
   doPrint('<h2 style="font:bold 18px Georgia">'+esc(S.event.name)+(S.event.hon?' · '+esc(S.event.hon):'')+'</h2><p style="font:12px Arial">'+esc(eventDateTxt())+' · '+S.guests.length+' convidados · quem confirma: '+esc(hostTxt()||'—')+' · impresso '+fullDate(Date.now())+' por '+esc(OP)+'</p><table class="pl"><tr><th></th><th>#</th><th>Nome</th><th>Confirmado</th><th>Código</th><th>Status</th><th>QR</th></tr>'+rows+'</table>');
 }
 function printCards(){
-  doPrint('<div class="pc">'+sortedGuests().map(g=>'<div><div><i>'+esc(S.event.name)+'</i></div><small>'+esc(eventDateTxt())+'</small><br>'+qrSvg(payload(g),2)+'<b>'+esc(g.name)+'</b><span style="font-family:monospace">'+g.code+'</span></div>').join('')+'</div>');
+  doPrint('<div class="pc">'+sortedGuests().map(g=>'<div><div><i>'+esc(S.event.name)+'</i></div><small>'+esc(eventDateTxt())+'</small><br>'+qrSvg(payload(g),2)+'<b>'+esc(g.name)+'</b><span style="font-family:monospace">'+g.code+'</span></div>').join('')+'</div>','portrait');
 }
 
 /* ============ backup ============ */
@@ -1700,17 +1707,17 @@ const table=rows=>'<table class="rt">'+rows.map((r,i)=>'<tr>'+r.map(x=>(i?'<td>'
 const framed=body=>'<table class="wrap"><thead><tr><td><div class="rh"><img src="'+(C().estLogo||THEME.logo)+'" alt=""><span>'+esc(C().est||THEME.name)+'</span></div></td></tr></thead><tbody><tr><td>'+body+'</td></tr></tbody><tfoot><tr><td><div class="rf">'+esc(THEME.app+' · Autores: '+(THEME.authors||'[a informar]')+' · E-mail: '+(THEME.email||'[a informar]'))+'</div></td></tr></tfoot></table>';
 function orient(o){let s=$('pg');if(!s){s=document.createElement('style');s.id='pg';document.head.appendChild(s)}s.textContent='@page{size:A4 '+o+';margin:10mm}@media print{#rep{display:none!important}}'}
 const plainPrint=doPrint;
-doPrint=(html,o)=>{orient(o||'portrait');plainPrint(framed(html))};
+doPrint=(html,o)=>{orient(o||'landscape');plainPrint(framed(html))};
 const xlsxFim=reportXlsx;
 function confRows(){return[['#','Nome','Confirmado',C().cat==='abc'?'Categoria':'Idade','Valor','Entrada']].concat(sortedGuests().map((g,i)=>[i+1,g.name,g.confirmed?'Sim':'Não',fxLabel(g),brl(valor(g)),inside(g)?hm(g.checkins[0].t):'☐']))}
 function preview(kind){
   const fim=kind==='fim',title=fim?'Relatório de encerramento':'Lista de conferência';
   let body='<h3>'+title+' · '+esc(S.event.name)+'</h3><p>'+esc(eventDateTxt())+' · gerado em '+esc(dateTime(Date.now()))+'</p>';
   if(fim){const came=S.guests.filter(g=>g.status!=='cancelado'&&inside(g));
-    body+='<h4>Lista completa</h4>'+table(finRows())+'<h4>Quem compareceu</h4>'+table(finRows(came))+'<h4>Convidados</h4>'+table([['Nome','Confirmado','Compareceu','Hora','Categoria','Valor','Observação']].concat([...S.guests].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(g=>[g.name,g.confirmed?'Sim':'Não',g.status==='cancelado'?'Cancelado':inside(g)?'Sim':'Não',inside(g)?hm(g.checkins[0].t):'',fxLabel(g),g.status==='cancelado'?'':brl(valor(g)),g.note||''])))}
+    body+='<h4>Lista completa</h4>'+table(finRows())+'<h4>Quem compareceu</h4>'+table(finRows(came))+'<h4>Convidados</h4>'+table([['Nome','Confirmado','Compareceu','Hora','Categoria','Valor','Observação']].concat([...S.guests].sort(byName).map(g=>[g.name,g.confirmed?'Sim':'Não',g.status==='cancelado'?'Cancelado':inside(g)?'Sim':'Não',inside(g)?hm(g.checkins[0].t):'',fxLabel(g),g.status==='cancelado'?'':brl(valor(g)),g.note||''])))}
   else body+=table(confRows())+'<h4>Resumo</h4>'+table(finRows());
   closePreview();const d=document.createElement('div');d.id='rep';
-  d.innerHTML='<div class="row"><button class="btn pri" data-x="pdf" data-k="'+kind+'">Salvar PDF / Imprimir</button><button class="btn" data-x="xlsx" data-k="'+kind+'">Baixar .xlsx</button><button class="btn ghost" data-x="close">Fechar</button></div><p class="mut">A4 '+(fim?'paisagem':'retrato')+'. Para PDF, escolha “Salvar como PDF” na impressora.</p><div class="paper">'+framed(body)+'</div>';
+  d.innerHTML='<div class="row"><button class="btn pri" data-x="pdf" data-k="'+kind+'">Salvar PDF / Imprimir</button><button class="btn" data-x="xlsx" data-k="'+kind+'">Baixar .xlsx</button><button class="btn ghost" data-x="close">Fechar</button></div><p class="mut">A4 paisagem. Para PDF, escolha “Salvar como PDF” na impressora.</p><div class="paper">'+framed(body)+'</div>';
   d.dataset.body=body;document.body.appendChild(d)}
 function closePreview(){const d=$('rep');if(d)d.remove()}
 reportXlsx=()=>preview('fim');
@@ -1732,11 +1739,94 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');
   if(!b)return;const x=b.dataset.x,k=b.dataset.k;
   if(x==='conf'||x==='fim')preview(x);
   if(x==='close')closePreview();
-  if(x==='pdf')doPrint($('rep').dataset.body,k==='fim'?'landscape':'portrait');
+  if(x==='pdf')doPrint($('rep').dataset.body,'landscape');
   if(x==='xlsx'){if(k==='fim')xlsxFim();else{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetFrom([[C().est||THEME.name],...confRows(),[''],...finRows(),[''],[THEME.app,THEME.authors,THEME.email]],[8,34,14,18,14,12]),'Conferência');saveBook(wb,THEME.prefix+'-conferencia.xlsx')}}
   if(x==='guide'){renderOnline();openModal('<h3>Configurar o site de confirmação</h3><p class="mut">Marque cada passo ao terminar.</p>'+[...document.querySelectorAll('#onSetup .steps li')].map(li=>'<label class="check"><input type="checkbox"><span>'+li.innerHTML+'</span></label>').join('')+'<label class="check"><input type="checkbox"><span>Coloque o arquivo <b>confirmar.html</b> em uma hospedagem de site e anote o endereço dele.</span></label><label class="check"><input type="checkbox"><span>Na aba <b>Convites</b>, preencha o URL do app da Web e o endereço da página, depois toque em <b>Publicar lista</b>.</span></label><div class="acts"><button class="btn pri" data-act="copyScript">📋 Copiar código do script</button><button class="btn" data-act="closeModal">Fechar</button></div>')}
 });
 cfgRender();fxRefresh();
 </script>
+<script>
+"use strict";
+/* ============ ordem alfabética, idades, listagem e planilhas ============ */
+function ageVal(v){const m=String(v==null?'':v).trim().match(/^(\d{1,3})([.,]0+)?( anos?)?$/);return m&&+m[1]<=130?+m[1]:null}
+/* a categoria escrita na planilha vale; sem ela, a idade classifica */
+function fxFrom(x){const o=fxOpts().find(o=>norm(o[1])===norm(x.fx||''));return o?o[0]:x.age!=null?fxParse(String(x.age)):fxParse(x.fx)}
+const valuesCheck=id=>'<label class="check"><input type="checkbox" id="'+id+'"><span>Incluir valores (R$) no resumo, por categoria e total</span></label>'+((+C().price||0)?'':'<p class="mut">O valor por pessoa está zerado. Preencha na aba Festa para os valores aparecerem.</p>');
+const activeGuests=()=>S.guests.filter(g=>g.status!=='cancelado').sort(byName);
+function summaryData(withValues){
+  const L=activeGuests(),head=['Categoria','Pessoas','Confirmados','Não confirmados'];if(withValues)head.push('Valor (R$)');
+  const line=(n,a)=>{const r=[n,a.length,a.filter(g=>g.confirmed).length,a.filter(g=>!g.confirmed).length];if(withValues)r.push({money:a.reduce((t,g)=>t+valor(g),0)});return r};
+  const rows=[head];
+  if(C().cat!=='none')for(const o of fxOpts())rows.push(line(o[1],L.filter(g=>fxSel(g)[0]===o[0])));
+  rows.push(line('Total de pessoas',L));return rows;
+}
+function summarySheet(withValues){return{name:'Resumo',rows:[...summaryData(withValues),[''],['Convites cancelados não entram na contagem.']],widths:[30,12,14,18,16]}}
+/* gerador de .xlsx: A4 paisagem, cabeçalho repetido e imagens (QR Code) */
+const xEsc=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function colName(i){let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
+function saveXlsx(sheets,fileName){
+  const enc=new TextEncoder(),files=[],add=(name,t)=>files.push({name,data:typeof t==='string'?enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+t):t});
+  const NS='http://schemas.openxmlformats.org/',R=NS+'officeDocument/2006/relationships',rels=a=>'<Relationships xmlns="'+NS+'package/2006/relationships">'+a.map((r,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+R+'/'+r[0]+'" Target="'+r[1]+'"/>').join('')+'</Relationships>';
+  let types='',media=0,drawings=0,defs='';
+  sheets.forEach((sh,si)=>{
+    const n=si+1,imgs=sh.images||[];
+    const cols=(sh.widths||[]).map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(w||12)+'" customWidth="1"/>').join('');
+    const data=sh.rows.map((row,r)=>'<row r="'+(r+1)+'"'+(imgs.length&&r?' ht="62" customHeight="1"':'')+'>'+row.map((v,c)=>{
+      const ref=' r="'+colName(c)+(r+1)+'"';
+      if(v&&typeof v==='object')return'<c'+ref+' s="3"><v>'+v.money+'</v></c>';
+      if(typeof v==='number')return'<c'+ref+' s="2"><v>'+v+'</v></c>';
+      return'<c'+ref+' s="'+(r?2:1)+'" t="inlineStr"><is><t xml:space="preserve">'+xEsc(v==null?'':v)+'</t></is></c>'}).join('')+'</row>').join('');
+    add('xl/worksheets/sheet'+n+'.xml','<worksheet xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+R+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+(cols?'<cols>'+cols+'</cols>':'')+'<sheetData>'+data+'</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'+(imgs.length?'<drawing r:id="rId1"/>':'')+'</worksheet>');
+    types+='<Override PartName="/xl/worksheets/sheet'+n+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    defs+='<definedName name="_xlnm.Print_Titles" localSheetId="'+si+'">\''+xEsc(sh.name)+'\'!$1:$1</definedName>';
+    if(imgs.length){
+      const d=++drawings,list=[];
+      const anchors=imgs.map((im,i)=>{add('xl/media/image'+(++media)+'.png',im.png);list.push(['image','../media/image'+media+'.png']);
+        return'<xdr:oneCellAnchor><xdr:from><xdr:col>'+im.col+'</xdr:col><xdr:colOff>57150</xdr:colOff><xdr:row>'+im.row+'</xdr:row><xdr:rowOff>28575</xdr:rowOff></xdr:from><xdr:ext cx="723900" cy="723900"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+(i+1)+'" name="QR '+(i+1)+'"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId'+(i+1)+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>'}).join('');
+      add('xl/drawings/drawing'+d+'.xml','<xdr:wsDr xmlns:xdr="'+NS+'drawingml/2006/spreadsheetDrawing" xmlns:a="'+NS+'drawingml/2006/main" xmlns:r="'+R+'">'+anchors+'</xdr:wsDr>');
+      add('xl/drawings/_rels/drawing'+d+'.xml.rels',rels(list));
+      add('xl/worksheets/_rels/sheet'+n+'.xml.rels',rels([['drawing','../drawings/drawing'+d+'.xml']]));
+      types+='<Override PartName="/xl/drawings/drawing'+d+'.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+    }
+  });
+  add('[Content_Types].xml','<Types xmlns="'+NS+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+types+'</Types>');
+  add('_rels/.rels',rels([['officeDocument','xl/workbook.xml']]));
+  add('xl/workbook.xml','<workbook xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+R+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xEsc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><definedNames>'+defs+'</definedNames></workbook>');
+  add('xl/_rels/workbook.xml.rels',rels([...sheets.map((s,i)=>['worksheet','worksheets/sheet'+(i+1)+'.xml']),['styles','styles.xml']]));
+  add('xl/styles.xml','<styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8ECEA"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center"/></xf></cellXfs></styleSheet>');
+  download(new Blob([makeZip(files)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fileName);
+}
+/* Listagem de convidados */
+function qrPng(text){
+  const q=qrObj(text),n=q.getModuleCount(),k=6,m=2,c=document.createElement('canvas');c.width=c.height=(n+m*2)*k;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';
+  for(let r=0;r<n;r++)for(let i=0;i<n;i++)if(q.isDark(r,i))x.fillRect((i+m)*k,(r+m)*k,k,k);
+  return Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]),ch=>ch.charCodeAt(0));
+}
+const LIST_HEAD=['#','Nome completo','Código','QR Code','Categoria','Confirmado'];
+function listingBody(withValues){
+  const L=activeGuests();
+  const rows=L.map((g,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(g.name)+'</b></td><td class="code">'+g.code+'</td><td>'+qrSvg(payload(g),1)+'</td><td>'+esc(fxLabel(g)||'—')+'</td><td>'+(g.confirmed?'Sim':'Não')+'</td></tr>').join('');
+  const sum=summaryData(withValues).map(r=>r.map(v=>v&&typeof v==='object'?brl(v.money):v));
+  return'<h3>Listagem de convidados · '+esc(S.event.name)+'</h3><p>'+(eventDateTxt()?esc(eventDateTxt())+' · ':'')+L.length+' pessoas · gerado em '+esc(dateTime(Date.now()))+'</p><table class="rt pl"><thead><tr>'+LIST_HEAD.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table><h4>Resumo</h4>'+table(sum);
+}
+function listing(withValues){
+  closePreview();const d=document.createElement('div');d.id='rep';const body=listingBody(withValues);
+  d.innerHTML='<div class="row"><button class="btn pri" data-x="pdf">Salvar PDF / Imprimir</button><button class="btn" data-x="listXlsx">Baixar .xlsx</button><button class="btn ghost" data-x="close">Fechar</button></div>'+valuesCheck('listVal')+'<p class="mut">A4 paisagem. Para PDF, escolha “Salvar como PDF” na impressora.</p><div class="paper">'+framed(body)+'</div>';
+  d.dataset.body=body;document.body.appendChild(d);$('listVal').checked=withValues;
+}
+function listingXlsx(withValues){
+  const L=activeGuests();if(!L.length)return toast('Nenhum convidado na lista');
+  const rows=[LIST_HEAD,...L.map((g,i)=>[i+1,g.name,g.code,'',fxLabel(g)||'—',g.confirmed?'Sim':'Não'])];
+  saveXlsx([{name:'Listagem',rows,widths:[6,48,14,13,20,14],images:L.map((g,i)=>({col:3,row:i+1,png:qrPng(payload(g))}))},summarySheet(withValues)],THEME.prefix+'-listagem-'+fileSafe(S.event.name)+'.xlsx');
+}
+document.addEventListener('change',e=>{if(e.target.id==='listVal')listing(e.target.checked)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
+  if(x==='guestList')listing(false);
+  if(x==='listXlsx')listingXlsx($('listVal').checked);
+  if(x==='exportGo'){const v=$('expVal').checked;closeModal();doExportXlsx(v)}
+});
+</script>
+<style>#rep .paper .pl svg{width:20mm;height:20mm;display:block}</style>
 </body>
 </html>
