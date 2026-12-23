@@ -38,6 +38,7 @@ input:focus{outline:none;border-color:var(--accent)}
 <main>
   <div class="top"><img id="logo" alt="Anfitrião"></div>
   <div class="body" id="box" aria-live="polite"></div>
+<p style="text-align:center;font-size:12px;opacity:.75">Feito pelo grupo de desenvolvimento de software <a href="https://the-lamp-lighter.github.io/LampLighter/" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Lamp Lighter</a></p>
 </main>
 <noscript>Ative o JavaScript para confirmar sua presença.</noscript>
 <script>
@@ -105,6 +106,5 @@ if(!/^[\w-]{20,}$/.test(SID))box.innerHTML='<h1>Link incompleto</h1><p class="mu
 else if(code.length===7)see();
 else ask();
 </script>
-<script>/* link Lamp Lighter */(()=>{const U='https://the-lamp-lighter.github.io/LampLighter/',R=/(Lamp ?Lighter)/i;function f(){const w=document.createTreeWalker(document.body,4),l=[];let n;while(n=w.nextNode())if(R.test(n.data)&&!n.parentElement.closest('a,script,style,textarea,option,title,svg,[contenteditable]'))l.push(n);for(const t of l){const s=document.createDocumentFragment();t.data.split(R).forEach((p,i)=>{if(i%2){const a=document.createElement('a');a.href=U;a.target='_blank';a.rel='noopener';a.textContent='Lamp Lighter';a.style.cssText='color:inherit;text-decoration:underline';s.append(a)}else s.append(p)});t.replaceWith(s)}}let q;const o=()=>{f();new MutationObserver(()=>{clearTimeout(q);q=setTimeout(f,150)}).observe(document.body,{childList:true,subtree:true,characterData:true})};document.body?o():addEventListener('DOMContentLoaded',o)})()</script>
 </body>
 </html>
