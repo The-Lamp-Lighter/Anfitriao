@@ -432,7 +432,7 @@ body{background:var(--bg)}header{border-bottom-color:#C5A059}
   <!-- FESTA -->
   <section id="tab-evento" class="hidden">
     <div class="card guide"><h2>🌐 Site de confirmação</h2><p>Configure uma vez e os convidados confirmam a presença pela internet.</p><button class="btn pri big" data-x="guide">Passo a passo para configurar o site de confirmação</button></div>
-    <div class="card"><h2>Valores e categorias</h2><div id="cfgBox"></div></div>
+    <div class="card"><h2>Valores e categorias</h2><div id="cfgBox"></div><button class="btn pri big" data-x="payments" style="margin-top:12px">💰 Pagamentos</button></div>
     <div class="card"><h2>Relatórios</h2><div class="row"><button class="btn pri" data-x="guestList">📄 Listagem de convidados</button><button class="btn" data-x="conf">📋 Lista de conferência</button><button class="btn" data-x="fim">📊 Encerramento</button></div><div id="finBox"></div></div>
     <div class="card">
       <h2>Dados da festa</h2>
@@ -1698,11 +1698,14 @@ function setFx(g,v){if(C().cat!=='none')g[fxKey()]=v}
 function fxParse(t){const o=fxOpts(),n=parseInt(t,10);if(C().cat==='idade'&&/^\d+( anos)?$/.test(t)){const i=C().ages.findIndex(f=>f.pct!==''&&n>=+f.de&&n<=+f.ate);return i<0?'':String(i)}const m=o.find(x=>norm(x[1])===norm(t||''));return m?m[0]:''}
 const optsHtml=v=>fxOpts().map(o=>'<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+esc(o[1])+'</option>').join('');
 function fxSelect(g){return C().cat==='none'||g.status==='cancelado'?'':'<select class="fx" data-g="'+g.id+'" aria-label="'+(C().cat==='idade'?'Idade':'Categoria')+'" onclick="event.stopPropagation()">'+optsHtml(g[fxKey()]||'')+'</select>'}
-function finRows(list){list=list||S.guests.filter(g=>g.status!=='cancelado');
+function moneyVal(v){let t=String(v||'').replace(/[^\d,.-]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return Math.round((parseFloat(t)||0)*100)/100}
+function paidTotal(){return Math.round((S.payments||[]).reduce((a,p)=>a+moneyVal(p.value),0)*100)/100}
+function finRows(list){const geral=!list;list=list||S.guests.filter(g=>g.status!=='cancelado');
   const rows=[['Resumo','Pessoas','Valor']],grp=(n,a)=>rows.push([n,a.length,brl(a.reduce((s,g)=>s+valor(g),0))]);
-  grp('Pagantes',list.filter(g=>pct(g)>0));grp('Não pagantes',list.filter(g=>!pct(g)));
   if(C().cat!=='none')for(const o of fxOpts())grp(o[1],list.filter(g=>fxSel(g)[0]===o[0]));
-  grp('Total',list);return rows}
+  grp('Total',list);
+  if(geral){const t=list.reduce((a,g)=>a+valor(g),0),p=paidTotal();rows.push(['Valor pago','',brl(p)],['Saldo','',brl(Math.round((t-p)*100)/100)])}
+  return rows}
 const table=rows=>'<table class="rt">'+rows.map((r,i)=>'<tr>'+r.map(x=>(i?'<td>':'<th>')+esc(String(x))+(i?'</td>':'</th>')).join('')+'</tr>').join('')+'</table>';
 const framed=body=>'<table class="wrap"><thead><tr><td><div class="rh"><img src="'+(C().estLogo||THEME.logo)+'" alt=""><span>'+esc(C().est||THEME.name)+'</span></div></td></tr></thead><tbody><tr><td>'+body+'</td></tr></tbody><tfoot><tr><td><div class="rf">'+esc(THEME.app+' · Autores: '+(THEME.authors||'[a informar]')+' · E-mail: '+(THEME.email||'[a informar]'))+'</div></td></tr></tfoot></table>';
 function orient(o){let s=$('pg');if(!s){s=document.createElement('style');s.id='pg';document.head.appendChild(s)}s.textContent='@page{size:A4 '+o+';margin:10mm}@media print{#rep{display:none!important}}'}
@@ -1758,7 +1761,9 @@ function summaryData(withValues){
   const line=(n,a)=>{const r=[n,a.length,a.filter(g=>g.confirmed).length,a.filter(g=>!g.confirmed).length];if(withValues)r.push({money:a.reduce((t,g)=>t+valor(g),0)});return r};
   const rows=[head];
   if(C().cat!=='none')for(const o of fxOpts())rows.push(line(o[1],L.filter(g=>fxSel(g)[0]===o[0])));
-  rows.push(line('Total de pessoas',L));return rows;
+  rows.push(line('Total de pessoas',L));
+  if(withValues){const t=L.reduce((a,g)=>a+valor(g),0),p=paidTotal();rows.push(['Valor pago','','','',{money:p}],['Saldo','','','',{money:Math.round((t-p)*100)/100}])}
+  return rows;
 }
 function summarySheet(withValues){return{name:'Resumo',rows:[...summaryData(withValues),[''],['Convites cancelados não entram na contagem.']],widths:[30,12,14,18,16]}}
 /* gerador de .xlsx: A4 paisagem, cabeçalho repetido e imagens (QR Code) */
@@ -1812,13 +1817,70 @@ function listingBody(withValues){
 }
 function listing(withValues){
   closePreview();const d=document.createElement('div');d.id='rep';const body=listingBody(withValues);
-  d.innerHTML='<div class="row"><button class="btn pri" data-x="pdf">Salvar PDF / Imprimir</button><button class="btn" data-x="listXlsx">Baixar .xlsx</button><button class="btn ghost" data-x="close">Fechar</button></div>'+valuesCheck('listVal')+'<p class="mut">A4 paisagem. Para PDF, escolha “Salvar como PDF” na impressora.</p><div class="paper">'+framed(body)+'</div>';
+  d.innerHTML='<div class="row"><button class="btn pri" data-x="listPdf">Baixar PDF</button><button class="btn" data-x="listXlsx">Baixar .xlsx</button><button class="btn ghost" data-x="close">Fechar</button></div>'+valuesCheck('listVal')+'<p class="mut">O PDF já sai em A4 paisagem, com até 26 nomes por folha.</p><div class="paper">'+framed(body)+'</div>';
   d.dataset.body=body;document.body.appendChild(d);$('listVal').checked=withValues;
 }
 function listingXlsx(withValues){
   const L=activeGuests();if(!L.length)return toast('Nenhum convidado na lista');
   const rows=[LIST_HEAD,...L.map((g,i)=>[i+1,g.name,g.code,'',fxLabel(g)||'—',g.confirmed?'Sim':'Não'])];
   saveXlsx([{name:'Listagem',rows,widths:[6,48,14,13,20,14],images:L.map((g,i)=>({col:3,row:i+1,png:qrPng(payload(g))}))},summarySheet(withValues)],THEME.prefix+'-listagem-'+fileSafe(S.event.name)+'.xlsx');
+}
+
+/* ============ pagamentos ============ */
+const payRow=p=>'<div class="pay" data-pay><input type="date" data-pk="date" aria-label="Data" value="'+esc(p.date||'')+'"><input inputmode="decimal" data-pk="value" aria-label="Valor pago" placeholder="0,00" value="'+esc(p.value||'')+'"><input data-pk="note" aria-label="Observação" value="'+esc(p.note||'')+'"><button data-x="payDel" aria-label="Apagar linha">×</button></div>';
+function openPayments(){
+  const L=(S.payments||[]).slice();do L.push({});while(L.length<5);
+  openModal('<h3>Pagamentos</h3><div class="pay"><b>Data</b><b>Valor pago (R$)</b><b>Observação</b><span></span></div><div id="payList">'+L.map(payRow).join('')+'</div><button class="btn sm" data-x="payAdd">+ Adicionar linha</button><p style="text-align:right;font-weight:700">Total pago: <span id="payTotal">'+brl(paidTotal())+'</span></p><div class="acts"><button class="btn pri full" data-x="payClose">Concluir</button></div>');
+}
+function readPayments(){
+  S.payments=[...document.querySelectorAll('#payList [data-pay]')].map(r=>Object.fromEntries([...r.querySelectorAll('[data-pk]')].map(i=>[i.dataset.pk,i.value.trim()]))).filter(p=>p.date||p.value||p.note);
+  save();$('payTotal').textContent=brl(paidTotal());$('finBox').innerHTML=table(finRows());
+}
+document.addEventListener('input',e=>{if(e.target.dataset.pk)readPayments()});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
+  if(x==='payments')openPayments();
+  if(x==='payAdd')$('payList').insertAdjacentHTML('beforeend',payRow({}));
+  if(x==='payDel'){const r=b.closest('[data-pay]');if([...r.querySelectorAll('input')].some(i=>i.value)&&!window.confirm('Apagar este pagamento?'))return;r.remove();readPayments()}
+  if(x==='payClose'){readPayments();closeModal()}
+  if(x==='listPdf')listingPdf($('listVal').checked);
+});
+/* ============ PDF da listagem: A4 paisagem, duas colunas, 26 nomes por folha ============ */
+function listingPdf(withValues){
+  const L=activeGuests();if(!L.length)return toast('Nenhum convidado na lista');
+  const W=842,H=595,PER=13,RH=37,ctx=document.createElement('canvas').getContext('2d');
+  const win={'—':151,'–':150,'’':146,'‘':145,'“':147,'”':148,'•':149,'…':133};
+  const pdfStr=t=>[...String(t).normalize('NFC')].map(ch=>{if('()\\'.includes(ch))return'\\'+ch;const c=ch.charCodeAt(0);if(c>=32&&c<127)return ch;const n=win[ch]||(c>=160&&c<256?c:63);return'\\'+n.toString(8).padStart(3,'0')}).join('');
+  const width=(t,size,bold)=>{ctx.font=(bold?'bold ':'')+'100px Arial,Helvetica,sans-serif';return ctx.measureText(t).width*size/100};
+  const pages=[];let o='';
+  const text=(x,y,t,size,bold,max)=>{t=String(t);if(max){const w=width(t,size,bold);if(w>max)size=Math.max(5,size*max/w)}o+='BT /F'+(bold?2:1)+' '+size.toFixed(2)+' Tf '+x.toFixed(2)+' '+(H-y).toFixed(2)+' Td ('+pdfStr(t)+') Tj ET\n'};
+  const rect=(x,y,w,h,color)=>{o+=color+' rg '+x.toFixed(2)+' '+(H-y-h).toFixed(2)+' '+w.toFixed(2)+' '+h.toFixed(2)+' re f 0 0 0 rg\n'};
+  const header=()=>{text(24,32,(C().est||THEME.name)+' · Listagem de convidados · '+S.event.name,13,true,794);text(24,47,(eventDateTxt()?eventDateTxt()+' · ':'')+L.length+' pessoas · gerado em '+dateTime(Date.now()),8.5);rect(24,53,794,1.2,'0.43 0.12 0.18')};
+  const cols=[0,22,196,250,292,354],heads=['#','Nome completo','Código','QR Code','Categoria','Confirm.'];
+  for(let i=0;i<L.length;i++){
+    const slot=i%(PER*2),side=slot<PER?0:1,x=24+side*402,y=76+(slot%PER)*RH;
+    if(!slot){if(i){pages.push(o);o=''}header()}
+    if(!(slot%PER)){rect(x,61,392,14,'0.97 0.92 0.92');heads.forEach((h,c)=>text(x+cols[c]+2,71,h,7.5,true))}
+    const g=L[i],ty=y+RH/2+3;
+    text(x+2,ty,i+1,7.5);text(x+cols[1]+2,ty,g.name,8.5,true,170);text(x+cols[2]+2,ty,g.code,8);
+    const q=qrObj(payload(g)),n=q.getModuleCount(),m=30/n;
+    for(let r=0;r<n;r++){let c=0;while(c<n){if(q.isDark(r,c)){let e=c;while(e<n&&q.isDark(r,e))e++;rect(x+cols[3]+6+c*m,y+3.5+r*m,(e-c)*m,m,'0 0 0');c=e}else c++}}
+    text(x+cols[4]+2,ty,fxLabel(g)||'—',8,false,58);text(x+cols[5]+4,ty,g.confirmed?'Sim':'Não',8);
+    rect(x,y+RH-.4,392,.4,'0.75 0.75 0.75');
+  }
+  const sum=summaryData(withValues).map(r=>r.map(v=>v&&typeof v==='object'?brl(v.money):v));
+  pages.push(o);o='';header();text(24,76,'Resumo',12,true);
+  sum.forEach((r,i)=>{const y=96+i*18;if(!i)rect(24,y-12,560,17,'0.97 0.92 0.92');r.forEach((v,c)=>text(24+[4,180,260,350,460][c],y,v,10,!i));rect(24,y+5,560,.4,'0.75 0.75 0.75')});
+  pages.push(o);
+  const objs=['<< /Type /Catalog /Pages 2 0 R >>','',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+  const kids=pages.map((c,i)=>{c+='BT /F1 8 Tf 760 16 Td ('+pdfStr((i+1)+' de '+pages.length)+') Tj ET\n';const n=objs.length+1;
+    objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(n+1)+' 0 R >>','<< /Length '+c.length+' >>\nstream\n'+c+'endstream');return n+' 0 R'});
+  objs[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+pages.length+' >>';
+  let pdf='%PDF-1.4\n';const off=objs.map((b,i)=>{const at=pdf.length;pdf+=(i+1)+' 0 obj\n'+b+'\nendobj\n';return at});
+  const start=pdf.length;
+  pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+off.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF';
+  download(new Blob([pdf],{type:'application/pdf'}),THEME.prefix+'-listagem-'+fileSafe(S.event.name)+'.pdf');
 }
 document.addEventListener('change',e=>{if(e.target.id==='listVal')listing(e.target.checked)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
@@ -1827,6 +1889,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b
   if(x==='exportGo'){const v=$('expVal').checked;closeModal();doExportXlsx(v)}
 });
 </script>
-<style>#rep .paper .pl svg{width:20mm;height:20mm;display:block}</style>
+<style>#rep .paper .pl svg{width:14mm;height:14mm;display:block}
+@media print{.pl svg{width:13mm!important;height:13mm!important}.pl td,.pl th,.rt td,.rt th{padding-top:1px!important;padding-bottom:1px!important}}
+.pay{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.2fr) 26px;gap:4px;margin-bottom:4px;align-items:center}
+.pay input{padding:8px 5px;font-size:14px}.pay b{font-size:12px;color:var(--mut)}.pay button{background:none;border:0;font-size:18px;color:var(--mut);cursor:pointer;padding:0}</style>
 </body>
 </html>
